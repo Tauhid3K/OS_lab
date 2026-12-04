@@ -17,6 +17,9 @@ Module.symvers
 # Java Bytecode
 *.class
 
+# Compiled Output Directories
+output/
+
 # Compiled C/C++ Binaries in Chapter-03
 Chapter-03/06_message_passing_sender
 Chapter-03/06_message_passing_receiver
