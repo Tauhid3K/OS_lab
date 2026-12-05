@@ -1,10 +1,21 @@
+// Producer-Consumer Problem using Semaphores (empty, full) and Mutex (M)
 #include <chrono>
 #include <condition_variable>
 #include <iostream>
 #include <mutex>
+#include <string>
 #include <thread>
 
-using namespace std;
+using std::condition_variable;
+using std::cout;
+using std::endl;
+using std::lock_guard;
+using std::mutex;
+using std::string;
+using std::thread;
+using std::unique_lock;
+
+mutex io_lock; // Only for clean console output
 
 // Counting Semaphore used for Bounded-Buffer Producer-Consumer
 class Semaphore
@@ -17,89 +28,116 @@ private:
 public:
     Semaphore(int initial) : value(initial) {}
 
-    void wait()
+    void wait(const string &wait_msg = "")
     {
-        unique_lock<mutex> lock(mtx);
-        cv.wait(lock, [this]() { return value > 0; });
+        unique_lock<mutex> ul(mtx);
+        if (value == 0 && !wait_msg.empty())
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << wait_msg << endl;
+        }
+        cv.wait(ul, [this]() { return value > 0; });
         value--;
     }
 
     void signal()
     {
-        unique_lock<mutex> lock(mtx);
+        unique_lock<mutex> ul(mtx);
         value++;
         cv.notify_one();
     }
 };
 
-const int BUFFER_SIZE = 4;
-const int ITEMS_PER_THREAD = 5;
+// Helper functions matching slide notation
+void wait(Semaphore &s, const string &wait_msg = "") { s.wait(wait_msg); }
+void signal(Semaphore &s) { s.signal(); }
+void lock(mutex &m) { m.lock(); }
+void unlock(mutex &m) { m.unlock(); }
+
+const int BUFFER_SIZE = 2;
+const int ITEMS_PER_THREAD = 4;
 
 int buffer[BUFFER_SIZE];
 int in_idx = 0;
 int out_idx = 0;
+int next_item = 1;
 
-// Classic Producer-Consumer Semaphores:
-// mutex_sem = 1           (mutual exclusion for buffer access)
-// empty_sem = BUFFER_SIZE (number of empty buffer slots)
-// full_sem  = 0           (number of filled buffer slots)
-Semaphore mutex_sem(1);
-Semaphore empty_sem(BUFFER_SIZE);
-Semaphore full_sem(0);
+// Semaphores and mutex: empty = BUFFER_SIZE (free slots), full = 0 (items), M = mutex
+Semaphore empty(BUFFER_SIZE);
+Semaphore full(0);
+mutex M;
 
-void producer(int id)
+int prod_item()
 {
-    for (int i = 1; i <= ITEMS_PER_THREAD; i++)
+    return next_item++;
+}
+
+void insert(int item)
+{
+    buffer[in_idx] = item;
     {
-        int item = id * 100 + i;
+        lock_guard<mutex> guard(io_lock);
+        cout << "Producer INSERT item " << item << " (slot " << in_idx << ")" << endl;
+    }
+    in_idx = (in_idx + 1) % BUFFER_SIZE;
+}
 
-        empty_sem.wait(); // Wait for an empty slot
-        mutex_sem.wait(); // Enter critical section
+int remove()
+{
+    int item = buffer[out_idx];
+    {
+        lock_guard<mutex> guard(io_lock);
+        cout << "Consumer REMOVE item " << item << " (slot " << out_idx << ")" << endl;
+    }
+    out_idx = (out_idx + 1) % BUFFER_SIZE;
+    return item;
+}
 
-        buffer[in_idx] = item;
-        cout << "[Producer " << id << "] Produced " << item
-             << " at slot " << in_idx << endl;
-        in_idx = (in_idx + 1) % BUFFER_SIZE;
+void cons_item(int item)
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    lock_guard<mutex> guard(io_lock);
+    cout << "Consumer CONSUMED item " << item << endl;
+}
 
-        mutex_sem.signal(); // Leave critical section
-        full_sem.signal();  // Signal a filled slot
+void producer()
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    for (int i = 0; i < ITEMS_PER_THREAD; i++)
+    {
+        int item = prod_item();
+        wait(empty, "Producer WAIT (buffer full)");
+        lock(M);
+        insert(item);
+        unlock(M);
+        signal(full);
 
-        this_thread::sleep_for(chrono::milliseconds(30));
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 }
 
-void consumer(int id)
+void consumer()
 {
-    for (int i = 1; i <= ITEMS_PER_THREAD; i++)
+    for (int i = 0; i < ITEMS_PER_THREAD; i++)
     {
-        full_sem.wait();  // Wait for a filled slot
-        mutex_sem.wait(); // Enter critical section
-
-        int item = buffer[out_idx];
-        cout << "[Consumer " << id << "] Consumed " << item
-             << " from slot " << out_idx << endl;
-        out_idx = (out_idx + 1) % BUFFER_SIZE;
-
-        mutex_sem.signal(); // Leave critical section
-        empty_sem.signal(); // Signal an empty slot
-
-        this_thread::sleep_for(chrono::milliseconds(50));
+        wait(full, "Consumer WAIT (buffer empty)");
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        lock(M);
+        int item = remove();
+        unlock(M);
+        signal(empty);
+        cons_item(item);
     }
 }
 
 int main()
 {
-    thread p1(producer, 1);
-    thread p2(producer, 2);
-    thread c1(consumer, 1);
-    thread c2(consumer, 2);
+    thread c(consumer);
+    thread p(producer);
 
-    p1.join();
-    p2.join();
-    c1.join();
-    c2.join();
+    p.join();
+    c.join();
 
-    cout << "Producer-Consumer with Semaphores completed cleanly." << endl;
-
+    cout << "Producer-Consumer completed cleanly." << endl;
     return 0;
 }

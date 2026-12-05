@@ -6,14 +6,7 @@
 
 using namespace std;
 
-// ============================================================================
-// SIMPLE MONITOR IMPLEMENTATION (Bounded Buffer / Producer-Consumer)
-//
-// A Monitor encapsulates:
-//   1. Shared data (buffer, count)
-//   2. Mutual exclusion lock (only one thread active inside monitor)
-//   3. Condition variables (threads wait/signal based on buffer state)
-// ============================================================================
+// Bounded-Buffer Monitor encapsulating shared buffer, mutex, and condition variables
 
 const int BUFFER_SIZE = 4;
 
@@ -103,13 +96,9 @@ void consumer(int id)
 
 int main()
 {
-    cout << "========================================================\n";
-    cout << "              SIMPLE MONITOR DEMONSTRATION              \n";
-    cout << "         (Producer-Consumer with Bounded Buffer)        \n";
-    cout << "========================================================\n\n";
+    cout << "Monitor (Bounded Buffer):\n";
 
-    // 2 Producers producing 4 items each = 8 items total
-    // 2 Consumers consuming 4 items each = 8 items total
+    // 2 producers and 2 consumers (4 items each, 8 total)
     thread p1(producer, 1);
     thread p2(producer, 2);
     thread c1(consumer, 1);
@@ -120,7 +109,6 @@ int main()
     c1.join();
     c2.join();
 
-    cout << "\nResult: All items produced and consumed safely with Monitor!\n";
-    cout << "========================================================\n";
+    cout << "All items produced and consumed safely.\n";
     return 0;
 }

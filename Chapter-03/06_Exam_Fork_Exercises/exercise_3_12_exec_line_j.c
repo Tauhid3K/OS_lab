@@ -1,0 +1,53 @@
+//This program demonstrates that exec replaces the current process image.
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+// Exercise 3.12 (Fig. 3.33): When is LINE J reached? (Only if execlp fails)
+
+int main(int argc, char *argv[])
+{
+    (void)argv;
+    pid_t pid;
+
+    int test_failure = (argc > 1);
+
+    printf("--- Exercise 3.12 (Figure 3.33) Execution ---\n");
+    if (test_failure) {
+        printf("Mode: Testing FAILURE case (calling nonexistent command)...\n");
+    } else {
+        printf("Mode: Testing NORMAL case (run './exercise_3_12_exec_line_j fail' to test failure)\n");
+    }
+
+    pid = fork();
+
+    if (pid < 0) {
+        fprintf(stderr, "Fork Failed\n");
+        return 1;
+    }
+    else if (pid == 0) {
+        // Child process
+        if (test_failure) {
+            // Intentionally invalid executable to demonstrate LINE J execution
+            execlp("/bin/nonexistent_command_xyz", "nonexistent", NULL);
+            //Tries to execute a non-existent file
+        } else {
+            // Normal execution
+            execlp("/bin/ls", "ls", NULL);
+            //Replace child process with bin/ls command.
+        }
+
+        // LINE J is reached ONLY if execlp() fails!
+        printf("LINE J reached! (execlp failed to execute)\n");
+        return 1;
+    }
+    else {
+        // Parent process
+        wait(NULL);
+        printf("\nParent: Child process finished.\n");
+    }
+
+    return 0;
+}

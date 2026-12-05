@@ -6,14 +6,7 @@
 
 using namespace std;
 
-// ============================================================================
-// SIMPLE DINING PHILOSOPHERS USING MONITOR
-// (Silberschatz - Operating System Concepts Section 7.1.3)
-//
-// Deadlock Prevention:
-//   A philosopher is allowed to pick up chopsticks ONLY if both neighbors
-//   are NOT eating. This eliminates circular wait.
-// ============================================================================
+// Dining Philosophers Monitor: eat only when both neighbors are not eating
 
 const int N = 5; // 5 philosophers (0 to 4)
 
@@ -102,9 +95,7 @@ void philosopher(int id)
 
 int main()
 {
-    cout << "========================================================\n";
-    cout << "        DINING PHILOSOPHERS PROBLEM USING MONITOR       \n";
-    cout << "========================================================\n\n";
+    cout << "Dining Philosophers (Monitor):\n";
 
     thread philosophers[N];
 
@@ -120,8 +111,6 @@ int main()
         philosophers[i].join();
     }
 
-    cout << "\n========================================================\n";
-    cout << "Result: All philosophers finished dining without deadlock!\n";
-    cout << "========================================================\n";
+    cout << "All philosophers finished dining without deadlock.\n";
     return 0;
 }

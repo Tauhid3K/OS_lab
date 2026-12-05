@@ -1,57 +1,76 @@
+// Software Solution 1 (Strict Alternation): two processes take turns via turn
 #include <atomic>
+#include <chrono>
 #include <iostream>
+#include <mutex>
 #include <thread>
 
 using namespace std;
 
 int counter = 5;
-
-// Strict alternation (turn-based) variable
 atomic<int> turn(0);
+mutex io_lock;
 
 // Enter critical section
 void enterCriticalSection(int i)
 {
     int j = 1 - i;
+    bool printed_wait = false;
 
     while (turn == j)
     {
-        // Busy wait until it is this thread's turn
+        if (!printed_wait)
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << "P" << i << " WAIT (turn=" << j << ")" << endl;
+            printed_wait = true;
+        }
+        this_thread::yield();
     }
+
+    if (printed_wait)
+        this_thread::sleep_for(chrono::milliseconds(150));
 }
 
 // Exit critical section
 void exitCriticalSection(int i)
 {
     int j = 1 - i;
+    {
+        lock_guard<mutex> guard(io_lock);
+        cout << "P" << i << " EXIT (-> P" << j << ")" << endl;
+    }
     turn = j;
 }
 
-// Increment function
 void increment(int i)
 {
-    for (int k = 0; k < 100000; k++)
+    for (int k = 0; k < 2; k++)
     {
         enterCriticalSection(i);
 
         // Critical Section
         counter++;
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << "P" << i << " ENTER (counter=" << counter << ")" << endl;
+        }
+        this_thread::sleep_for(chrono::milliseconds(550));
 
         exitCriticalSection(i);
-
-        // Remainder Section
+        this_thread::sleep_for(chrono::milliseconds(350));
     }
 }
 
 int main()
 {
     thread t1(increment, 0);
+    this_thread::sleep_for(chrono::milliseconds(250));
     thread t2(increment, 1);
 
     t1.join();
     t2.join();
 
-    cout << "Final counter value: " << counter << endl;
-
+    cout << "Final counter: " << counter << endl;
     return 0;
 }

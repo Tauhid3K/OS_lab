@@ -124,14 +124,11 @@ bool checkSafety()
 
 int main()
 {
-    cout << "====================================================\n";
-    cout << "  DEADLOCK AVOIDANCE: BANKER'S SAFETY ALGORITHM    \n";
-    cout << "====================================================\n\n";
+    cout << "Banker's Safety Algorithm:\n";
 
     calculateNeed();
     displayState();
     checkSafety();
 
-    cout << "====================================================\n";
     return 0;
 }

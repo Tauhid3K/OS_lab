@@ -1,3 +1,5 @@
+// Semaphore without Busy Waiting: typedef struct { int value; struct process *list; } semaphore
+#include <chrono>
 #include <condition_variable>
 #include <iostream>
 #include <mutex>
@@ -6,113 +8,132 @@
 
 using namespace std;
 
-// Process/Thread Control Block for the semaphore's waiting queue
-struct ProcessNode
+// Process Control Block node in the semaphore's waiting list
+struct process
 {
+    int id;
     condition_variable cv;
-    bool is_blocked = false;
-    ProcessNode *next = nullptr;
+    bool blocked = false;
+    struct process *next = nullptr;
 };
 
-// Semaphore without busy waiting:
-// Contains an integer value and a waiting queue (linked list of waiting processes).
-// Uses block() to sleep and wakeup() to resume a waiting process.
-class SemaphoreNoBusyWait
+typedef struct
 {
-private:
     int value;
-    ProcessNode *head = nullptr;
-    ProcessNode *tail = nullptr;
-    mutex internal_mtx;
+    struct process *list;
+} semaphore;
 
-    void enqueue(ProcessNode *proc)
+mutex hw_lock; // Ensures atomic execution of wait() and signal()
+mutex io_lock;
+
+// Add process to the end of S->list (FIFO waiting queue)
+void addToList(semaphore *S, struct process *P)
+{
+    P->next = nullptr;
+    if (S->list == nullptr)
     {
-        proc->next = nullptr;
-        if (tail == nullptr)
-        {
-            head = tail = proc;
-        }
-        else
-        {
-            tail->next = proc;
-            tail = proc;
-        }
+        S->list = P;
     }
-
-    ProcessNode *dequeue()
+    else
     {
-        if (head == nullptr)
+        struct process *curr = S->list;
+        while (curr->next != nullptr)
         {
-            return nullptr;
+            curr = curr->next;
         }
-        ProcessNode *proc = head;
-        head = head->next;
-        if (head == nullptr)
+        curr->next = P;
+    }
+}
+
+// Remove a process P from the front of S->list
+struct process *removeFromList(semaphore *S)
+{
+    if (S->list == nullptr)
+    {
+        return nullptr;
+    }
+    struct process *P = S->list;
+    S->list = P->next;
+    P->next = nullptr;
+    return P;
+}
+
+// Suspend the invoking process (no busy waiting)
+void block(struct process *P, unique_lock<mutex> &ul)
+{
+    P->blocked = true;
+    P->cv.wait(ul, [P]() { return !P->blocked; });
+}
+
+// Resume the execution of a blocked process P
+void wakeup(struct process *P)
+{
+    P->blocked = false;
+    P->cv.notify_one();
+}
+
+void wait(semaphore *S, int id)
+{
+    bool was_blocked = false;
+    {
+        unique_lock<mutex> ul(hw_lock);
+        S->value--;
+        if (S->value < 0)
         {
-            tail = nullptr;
-        }
-        proc->next = nullptr;
-        return proc;
-    }
-
-    // Put the current thread to sleep (no busy waiting)
-    void block(ProcessNode *proc, unique_lock<mutex> &lock)
-    {
-        proc->is_blocked = true;
-        proc->cv.wait(lock, [proc]() { return !proc->is_blocked; });
-    }
-
-    // Wake up a sleeping thread from the waiting queue
-    void wakeup(ProcessNode *proc)
-    {
-        proc->is_blocked = false;
-        proc->cv.notify_one();
-    }
-
-public:
-    SemaphoreNoBusyWait(int initial = 1) : value(initial) {}
-
-    void wait()
-    {
-        unique_lock<mutex> lock(internal_mtx);
-        value--;
-        if (value < 0)
-        {
-            ProcessNode self;
-            enqueue(&self);
-            block(&self, lock);
-        }
-    }
-
-    void signal()
-    {
-        unique_lock<mutex> lock(internal_mtx);
-        value++;
-        if (value <= 0)
-        {
-            ProcessNode *proc = dequeue();
-            if (proc != nullptr)
+            was_blocked = true;
+            struct process self;
+            self.id = id;
+            addToList(S, &self);
             {
-                wakeup(proc);
+                lock_guard<mutex> guard(io_lock);
+                cout << "P" << id << " BLOCKED (S=" << S->value << ")" << endl;
             }
+            block(&self, ul);
         }
     }
-};
+    if (was_blocked)
+        this_thread::sleep_for(chrono::milliseconds(150));
+}
+
+void signal(semaphore *S, int id)
+{
+    unique_lock<mutex> ul(hw_lock);
+    S->value++;
+    if (S->value <= 0)
+    {
+        struct process *P = removeFromList(S);
+        if (P != nullptr)
+        {
+            {
+                lock_guard<mutex> guard(io_lock);
+                cout << "P" << id << " EXIT -> WAKE P" << P->id
+                     << " (S=" << S->value << ")" << endl;
+            }
+            wakeup(P);
+            return;
+        }
+    }
+
+    lock_guard<mutex> guard(io_lock);
+    cout << "P" << id << " EXIT (S=" << S->value << ")" << endl;
+}
 
 int counter = 5;
-SemaphoreNoBusyWait sem(1);
+semaphore S = {1, nullptr};
 
-void increment()
+void increment(int id)
 {
-    for (int i = 0; i < 25000; i++)
+    wait(&S, id);
+
+    // Critical Section
+    counter++;
     {
-        sem.wait();
-
-        // Critical Section
-        counter++;
-
-        sem.signal();
+        lock_guard<mutex> guard(io_lock);
+        cout << "P" << id << " ENTER (counter=" << counter << ")" << endl;
     }
+    this_thread::sleep_for(chrono::milliseconds(id == 0 ? 650 : 300));
+
+    signal(&S, id);
 }
 
 int main()
@@ -122,15 +143,13 @@ int main()
 
     for (int i = 0; i < num_threads; i++)
     {
-        threads.emplace_back(increment);
+        threads.emplace_back(increment, i);
+        this_thread::sleep_for(chrono::milliseconds(150));
     }
 
     for (auto &t : threads)
-    {
         t.join();
-    }
 
-    cout << "Final counter value: " << counter << endl;
-
+    cout << "Final counter: " << counter << endl;
     return 0;
 }

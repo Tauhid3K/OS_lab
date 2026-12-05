@@ -70,10 +70,7 @@ void writer(int id)
 
 int main()
 {
-    // Initialize semaphores:
-    // sem_init(sem_t *sem, int pshared, unsigned int value)
-    // pshared = 0: semaphore is shared between threads of the same process
-    // value = 1: binary semaphore (initialized to 1)
+    // Initialize binary semaphores (shared between threads, initial value = 1)
     sem_init(&mutex_sc, 0, 1);
     sem_init(&rw_mutex, 0, 1);
 

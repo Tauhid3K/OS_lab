@@ -1,89 +1,103 @@
-#include <atomic>
+// Mutex Locks: mutual exclusion using atomic acquire(int *L) and release(int *L)
+#include <chrono>
 #include <iostream>
 #include <mutex>
 #include <thread>
 
-using namespace std;
+using std::cout;
+using std::endl;
+using std::lock_guard;
+using std::mutex;
+using std::thread;
 
-// 1. Blocking Mutex Lock: thread sleeps while waiting for the lock
-class MutexLock
+int counter = 5;
+int lock = 0;  // 0 = unlocked, 1 = locked
+mutex hw_lock; // Simulates atomic execution of acquire() and release()
+mutex io_lock;
+
+void acquire(int *L, int id)
 {
-private:
-    mutex mtx;
-
-public:
-    void acquire()
+    bool printed_wait = false;
+    while (true)
     {
-        mtx.lock();
-    }
-
-    void release()
-    {
-        mtx.unlock();
-    }
-};
-
-// 2. Spinlock Mutex: thread busy-waits (spins) until the lock is free
-class SpinlockMutex
-{
-private:
-    atomic_flag flag = ATOMIC_FLAG_INIT;
-
-public:
-    void acquire()
-    {
-        while (flag.test_and_set(memory_order_acquire))
         {
-            // Busy wait until released
+            lock_guard<mutex> guard(hw_lock);
+            if (*L == 0)
+            {
+                *L = 1;
+                break;
+            }
         }
+        if (!printed_wait)
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << "P" << id << " WAIT" << endl;
+            printed_wait = true;
+        }
+        std::this_thread::yield();
     }
 
-    void release()
-    {
-        flag.clear(memory_order_release);
-    }
-};
+    if (printed_wait)
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+}
 
-int blocking_counter = 5;
-int spinlock_counter = 5;
-MutexLock blocking_mutex;
-SpinlockMutex spinlock_mutex;
-
-void incrementWithBlockingMutex()
+void release(int *L, int id)
 {
-    for (int i = 0; i < 100000; i++)
     {
-        blocking_mutex.acquire();
-        blocking_counter++;
-        blocking_mutex.release();
+        lock_guard<mutex> guard(io_lock);
+        cout << "P" << id << " EXIT" << endl;
+    }
+    lock_guard<mutex> guard(hw_lock);
+    *L = 0;
+}
+
+void process1()
+{
+    for (int i = 0; i < 2; i++)
+    {
+        acquire(&lock, 1);
+
+        /* critical section */
+        counter++;
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << "P1 ENTER (counter=" << counter << ")" << endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(550));
+
+        release(&lock, 1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
     }
 }
 
-void incrementWithSpinlock()
+void process2()
 {
-    for (int i = 0; i < 100000; i++)
+    for (int i = 0; i < 2; i++)
     {
-        spinlock_mutex.acquire();
-        spinlock_counter++;
-        spinlock_mutex.release();
+        acquire(&lock, 2);
+
+        /* critical section */
+        counter++;
+        {
+            lock_guard<mutex> guard(io_lock);
+            cout << "P2 ENTER (counter=" << counter << ")" << endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(550));
+
+        release(&lock, 2);
+        std::this_thread::sleep_for(std::chrono::milliseconds(350));
     }
 }
 
 int main()
 {
-    // Part 1: Blocking Mutex Lock
-    thread t1(incrementWithBlockingMutex);
-    thread t2(incrementWithBlockingMutex);
+    thread t1(process1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    thread t2(process2);
+
     t1.join();
     t2.join();
-    cout << "Blocking Mutex final counter: " << blocking_counter << endl;
 
-    // Part 2: Spinlock Mutex
-    thread t3(incrementWithSpinlock);
-    thread t4(incrementWithSpinlock);
-    t3.join();
-    t4.join();
-    cout << "Spinlock Mutex final counter: " << spinlock_counter << endl;
-
+    cout << "Final counter: " << counter << endl;
     return 0;
 }

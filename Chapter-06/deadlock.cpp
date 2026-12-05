@@ -9,11 +9,7 @@ using namespace std;
 timed_mutex resource1;
 timed_mutex resource2;
 
-// ============================================================================
-// PART 1: DEADLOCK SIMULATION (Circular Wait)
-// Thread 1 locks Resource 1 -> tries to lock Resource 2
-// Thread 2 locks Resource 2 -> tries to lock Resource 1
-// ============================================================================
+// Part 1: Deadlock simulation via circular wait (opposite lock order)
 void thread1_deadlock()
 {
     resource1.lock();
@@ -54,11 +50,7 @@ void thread2_deadlock()
     resource2.unlock();
 }
 
-// ============================================================================
-// PART 2: DEADLOCK PREVENTION (Lock Ordering / Hierarchy)
-// Both threads acquire locks in the exact SAME order: Resource 1 -> Resource 2
-// This eliminates the Circular Wait condition!
-// ============================================================================
+// Part 2: Deadlock prevention using consistent lock order (Resource 1 -> Resource 2)
 void thread1_safe()
 {
     resource1.lock();
@@ -79,9 +71,7 @@ void thread2_safe()
 
 int main()
 {
-    cout << "========================================================\n";
-    cout << "              SIMPLE DEADLOCK DEMONSTRATION             \n";
-    cout << "========================================================\n\n";
+    cout << "Deadlock Demonstration:\n";
 
     // 1. Demonstrate Deadlock
     cout << "--- 1. Simulating Deadlock (Opposite Lock Ordering) ---\n";
@@ -106,8 +96,7 @@ int main()
     t3.join();
     t4.join();
 
-    cout << "\nResult: Both threads completed successfully without deadlock!\n";
-    cout << "========================================================\n";
+    cout << "Both threads completed without deadlock.\n";
 
     return 0;
 }
